@@ -162,6 +162,12 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
               </code>
             </div>
             <div>
+              <p className="text-sm font-medium text-zinc-700">Live Articles (24/7)</p>
+              <code className="mt-1 block break-all rounded bg-green-50 p-2 text-xs text-green-900">
+                GET {siteBaseUrl}/api/live/{application.id}/articles
+              </code>
+            </div>
+            <div>
               <p className="text-sm font-medium text-zinc-700">Live Results Endpoint</p>
               <code className="mt-1 block break-all rounded bg-zinc-100 p-2 text-xs">
                 GET {siteBaseUrl}/api/applications/{application.id}/results

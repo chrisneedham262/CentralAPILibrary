@@ -61,7 +61,7 @@ export function RouteMapTable({
             const localUrl =
               route.local_url ??
               (route.source_route ? `(local)${route.source_route}` : "—");
-            const resultsUrl = `${siteBaseUrl}/api/applications/${applicationId}/results?route_slug=${route.route_slug}`;
+            const resultsUrl = `${siteBaseUrl}/api/live/${applicationId}/articles`;
 
             return (
               <li
@@ -90,7 +90,9 @@ export function RouteMapTable({
                       <CopyButton value={liveUrl} />
                     </dd>
                   </div>
-                  {route.central_library_role === "sync" && (
+                  {route.central_library_role === "sync" &&
+                    (route.route_slug === "articles" ||
+                      route.route_slug.includes("articles")) && (
                     <div>
                       <dt className="font-medium text-zinc-500">
                         Live cached results (push via Sync to Live Site)
