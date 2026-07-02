@@ -1,5 +1,6 @@
 import { TABLES, SYNC_STATUS } from "./constants";
 import { readCentralApiLibraryMd } from "./filesystem";
+import { parseMarkdownHeuristically } from "./parse-markdown";
 import type { Application } from "./types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -117,17 +118,39 @@ export async function syncApplicationMarkdown(
     .from(TABLES.markdownFiles)
     .upsert(payload, { onConflict: "application_id" });
 
+  const parsed = parseMarkdownHeuristically(readResult.content!);
+  const applicationUpdates: Record<string, string> = {};
+
+  if (parsed.local_base_url) {
+    applicationUpdates.local_base_url = parsed.local_base_url;
+  }
+
+  if (parsed.technology_stack) {
+    applicationUpdates.technology_stack = parsed.technology_stack;
+  }
+
+  if (Object.keys(applicationUpdates).length > 0) {
+    await supabase
+      .from(TABLES.applications)
+      .update(applicationUpdates)
+      .eq("id", application.id);
+  }
+
   await logSync(
     supabase,
     application.id,
     syncType,
     SYNC_STATUS.success,
-    "Successfully synced centralapilibrary.md"
+    parsed.local_base_url
+      ? `Successfully synced centralapilibrary.md (local base URL: ${parsed.local_base_url})`
+      : "Successfully synced centralapilibrary.md"
   );
 
   return {
     sync_status: SYNC_STATUS.success,
-    message: "Successfully synced centralapilibrary.md",
+    message: parsed.local_base_url
+      ? `Successfully synced centralapilibrary.md. Local base URL set to ${parsed.local_base_url}.`
+      : "Successfully synced centralapilibrary.md",
     markdown_file_path: readResult.filePath!,
     last_synced_at: now,
   };

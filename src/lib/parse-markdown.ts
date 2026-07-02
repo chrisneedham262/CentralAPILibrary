@@ -11,12 +11,26 @@ export interface ParsedApplicationFields {
 
 function extractSection(markdown: string, heading: string): string {
   const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(
-    `^##\\s*${escapedHeading}\\s*:?\\s*\\n+([\\s\\S]*?)(?=^##\\s|$)`,
-    "im"
-  );
-  const match = markdown.match(pattern);
-  return match?.[1]?.trim() ?? "";
+  const headingPattern = new RegExp(`^##\\s*${escapedHeading}\\s*:?\\s*$`, "im");
+  const lines = markdown.split(/\r?\n/);
+
+  let startIndex = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (headingPattern.test(lines[i])) {
+      startIndex = i + 1;
+      break;
+    }
+  }
+
+  if (startIndex === -1) return "";
+
+  const contentLines: string[] = [];
+  for (let i = startIndex; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) break;
+    contentLines.push(lines[i]);
+  }
+
+  return contentLines.join("\n").trim();
 }
 
 function extractDescriptionBlock(markdown: string, heading: string): string {
@@ -64,6 +78,122 @@ function extractDescription(markdown: string): string {
   return extractDescriptionBlock(markdown, "What This Application Does");
 }
 
+export function normalizeLocalBaseUrl(value: string): string | null {
+  const trimmed = value.trim().replace(/^`+|`+$/g, "");
+  const urlMatch = trimmed.match(/https?:\/\/[^\s`|)>\]]+/i);
+  if (!urlMatch) return null;
+
+  try {
+    const parsed = new URL(urlMatch[0].replace(/[`.,;]+$/, ""));
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return null;
+  }
+}
+
+function extractUrlsFromText(text: string): string[] {
+  const urls: string[] = [];
+  const pattern = /https?:\/\/[^\s`|)>\]]+/gi;
+
+  for (const match of text.matchAll(pattern)) {
+    urls.push(match[0].replace(/[`.,;]+$/, ""));
+  }
+
+  return urls;
+}
+
+function parseServiceUrlTable(
+  section: string
+): Array<{ service: string; url: string }> {
+  const rows: Array<{ service: string; url: string }> = [];
+
+  for (const line of section.split(/\r?\n/)) {
+    if (!line.includes("|")) continue;
+
+    const cells = line
+      .split("|")
+      .map((cell) => cell.trim())
+      .filter((cell, index, arr) => {
+        if (index === 0 && cell === "") return false;
+        if (index === arr.length - 1 && cell === "") return false;
+        return true;
+      });
+
+    if (cells.length < 2) continue;
+    if (cells.every((cell) => /^:?-+:?$/.test(cell.replace(/\s/g, "")))) {
+      continue;
+    }
+
+    const service = cells[0].replace(/\*\*/g, "").trim();
+    const urlCell = cells[1].replace(/`/g, "").trim();
+    const urlMatch = urlCell.match(/https?:\/\/[^\s]+/i);
+
+    if (!urlMatch || service.toLowerCase() === "service") continue;
+
+    rows.push({ service, url: urlMatch[0] });
+  }
+
+  return rows;
+}
+
+export function extractLocalBaseUrl(markdown: string): string {
+  const section = extractSection(markdown, "Local Base URL");
+  if (!section) return "";
+
+  const plain = section.replace(/`/g, "").trim();
+  if (/^https?:\/\//i.test(plain) && !plain.includes("\n")) {
+    return normalizeLocalBaseUrl(plain) ?? "";
+  }
+
+  const tableRows = parseServiceUrlTable(section);
+  const backendRow = tableRows.find(
+    (row) =>
+      /api\s*\(backend\)/i.test(row.service) ||
+      /^api$/i.test(row.service) ||
+      (/backend/i.test(row.service) && !/frontend|web ui/i.test(row.service))
+  );
+
+  if (backendRow) {
+    return normalizeLocalBaseUrl(backendRow.url) ?? "";
+  }
+
+  const apiBaseRow = tableRows.find((row) =>
+    /api base/i.test(row.service)
+  );
+  if (apiBaseRow) {
+    return normalizeLocalBaseUrl(apiBaseRow.url) ?? "";
+  }
+
+  const urls =
+    tableRows.length > 0
+      ? tableRows.map((row) => row.url)
+      : extractUrlsFromText(section);
+
+  for (const url of urls) {
+    const normalized = normalizeLocalBaseUrl(url);
+    if (normalized) return normalized;
+  }
+
+  return "";
+}
+
+export function resolveApplicationLocalBaseUrl(
+  storedValue: string | null | undefined,
+  markdownContent?: string | null
+): string | null {
+  if (storedValue) {
+    const normalized = normalizeLocalBaseUrl(storedValue);
+    if (normalized) return normalized;
+  }
+
+  if (markdownContent) {
+    const fromMarkdown = extractLocalBaseUrl(markdownContent);
+    if (fromMarkdown) return fromMarkdown;
+  }
+
+  return null;
+}
+
 function inferTechnologyStack(markdown: string): string {
   const lower = markdown.toLowerCase();
   const stacks: string[] = [];
@@ -83,7 +213,7 @@ export function parseMarkdownHeuristically(
   const applicationName = extractSection(markdown, "Application Name");
   const description = extractDescription(markdown);
   const whatItDoesNot = extractSection(markdown, "What This Application Does Not Do");
-  const localBaseUrl = extractSection(markdown, "Local Base URL");
+  const localBaseUrl = extractLocalBaseUrl(markdown);
   const limitations = extractSection(markdown, "Known Limitations");
   const aiNotes = extractSection(markdown, "Notes For AI Systems");
 
@@ -92,7 +222,7 @@ export function parseMarkdownHeuristically(
   return {
     application_name: applicationName,
     description,
-    local_base_url: localBaseUrl.replace(/^`|`$/g, "").trim(),
+    local_base_url: localBaseUrl,
     technology_stack: inferTechnologyStack(markdown),
     status: "active",
     notes: noteParts.join("\n\n"),
@@ -160,7 +290,9 @@ export async function parseMarkdownWithAi(
   return {
     application_name: parsed.application_name?.trim() || heuristic.application_name,
     description: heuristic.description || parsed.description?.trim() || "",
-    local_base_url: parsed.local_base_url?.trim() || heuristic.local_base_url,
+    local_base_url:
+      normalizeLocalBaseUrl(parsed.local_base_url?.trim() ?? "") ||
+      heuristic.local_base_url,
     technology_stack:
       parsed.technology_stack?.trim() || heuristic.technology_stack,
     status: validStatuses.includes(parsed.status ?? "")

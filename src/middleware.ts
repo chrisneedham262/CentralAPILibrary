@@ -35,9 +35,10 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === "/login" || pathname === "/signup";
-  const isPublicApi = pathname.match(
-    /^\/api\/applications\/[^/]+\/instructions$/
-  );
+  const isPublicApi =
+    pathname.match(/^\/api\/applications\/[^/]+\/instructions$/) ||
+    pathname.match(/^\/api\/applications\/[^/]+\/results$/) ||
+    pathname.startsWith("/api/proxy/");
   const isProtectedPage =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/applications") ||
@@ -72,6 +73,7 @@ export const config = {
     "/applications/:path*",
     "/settings/:path*",
     "/api/applications/:path*",
+    "/api/proxy/:path*",
     "/api/settings/:path*",
     "/login",
     "/signup",

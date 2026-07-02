@@ -18,26 +18,28 @@
 
 ## Available API Routes
 
-### Start Action
+Use a table (recommended) or ### blocks. Optional column: **Central Library Role** (`sync`, `trigger`, `ignore`).
 
-Route:
-Method:
+| Method | Endpoint | Description | Central Library Role |
+|--------|----------|-------------|----------------------|
+| GET | /api/example/ | Example read route | sync |
+| POST | /api/example/run/ | Example action route | trigger |
+
+### Start Action (block format alternative)
+
+Route: /api/example/run/
+Method: POST
 Required Inputs:
 Expected Output:
+Central Library Role: trigger
 
-### Check Status
+### Get Results (block format alternative)
 
-Route:
-Method:
+Route: /api/example/results/
+Method: GET
 Required Inputs:
 Expected Output:
-
-### Get Results
-
-Route:
-Method:
-Required Inputs:
-Expected Output:
+Central Library Role: sync
 
 ## Data Created By This Application
 

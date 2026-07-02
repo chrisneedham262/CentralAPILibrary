@@ -2,10 +2,16 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { DeleteApplicationButton } from "@/components/DeleteApplicationButton";
 import { MarkdownViewer } from "@/components/MarkdownViewer";
+import { RouteMapTable } from "@/components/RouteMapTable";
+import { SyncAuthForm } from "@/components/SyncAuthForm";
 import { SyncButton } from "@/components/SyncButton";
+import { SyncLiveButton } from "@/components/SyncLiveButton";
+import { SyncRoutesButton } from "@/components/SyncRoutesButton";
 import { SyncStatusBadge } from "@/components/ApplicationCard";
-import { createClient } from "@/lib/supabase/server";
 import { TABLES } from "@/lib/constants";
+import { resolveApplicationLocalBaseUrl } from "@/lib/parse-markdown";
+import { getPublicSiteUrl } from "@/lib/site-url";
+import { createClient } from "@/lib/supabase/server";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -38,12 +44,32 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
     .eq("application_id", id)
     .maybeSingle();
 
+  const { data: routes } = await supabase
+    .from(TABLES.routes)
+    .select("*")
+    .eq("application_id", id)
+    .eq("status", "active")
+    .order("route_name", { ascending: true });
+
   const { data: sync_logs } = await supabase
     .from(TABLES.syncLogs)
     .select("*")
     .eq("application_id", id)
     .order("created_at", { ascending: false })
     .limit(5);
+
+  const siteBaseUrl = getPublicSiteUrl();
+  const localBaseUrl = resolveApplicationLocalBaseUrl(
+    application.local_base_url,
+    markdown_file?.markdown_content
+  );
+  const routesWithUrls = (routes ?? []).map((route) => ({
+    ...route,
+    live_url: `${siteBaseUrl}${route.proxy_path}`,
+    local_url: localBaseUrl
+      ? `${localBaseUrl.replace(/\/$/, "")}${route.source_route}`
+      : null,
+  }));
 
   return (
     <div className="space-y-8">
@@ -77,7 +103,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
             <div>
               <dt className="font-medium text-zinc-700">Local Base URL</dt>
               <dd className="mt-1 font-mono text-xs text-zinc-600">
-                {application.local_base_url ?? "—"}
+                {localBaseUrl ?? application.local_base_url ?? "—"}
               </dd>
             </div>
             <div>
@@ -121,12 +147,32 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
           </h2>
           <div className="mt-4 space-y-4">
             <SyncButton applicationId={application.id} />
+            <SyncRoutesButton applicationId={application.id} />
+            <SyncAuthForm
+              applicationId={application.id}
+              initialEmail={application.sync_auth_email}
+              hasPassword={Boolean(application.sync_auth_password)}
+              hasBearerToken={Boolean(application.sync_bearer_token)}
+            />
+            <SyncLiveButton applicationId={application.id} />
             <div>
               <p className="text-sm font-medium text-zinc-700">AI Instructions Endpoint</p>
               <code className="mt-1 block break-all rounded bg-zinc-100 p-2 text-xs">
-                GET /api/applications/{application.id}/instructions
+                GET {siteBaseUrl}/api/applications/{application.id}/instructions
               </code>
             </div>
+            <div>
+              <p className="text-sm font-medium text-zinc-700">Live Results Endpoint</p>
+              <code className="mt-1 block break-all rounded bg-zinc-100 p-2 text-xs">
+                GET {siteBaseUrl}/api/applications/{application.id}/results
+              </code>
+            </div>
+            <Link
+              href={`/applications/${application.id}/results`}
+              className="inline-block text-sm text-zinc-700 underline"
+            >
+              View live results →
+            </Link>
             <DeleteApplicationButton
               applicationId={application.id}
               applicationName={application.application_name}
@@ -134,6 +180,23 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
           </div>
         </section>
       </div>
+
+      <section className="rounded-lg border border-zinc-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-zinc-900">API Route Map</h2>
+        <p className="mt-2 text-sm text-zinc-600">
+          Local Django routes matched to live Vercel proxy URLs. Add routes under{" "}
+          <code>## API Routes</code> as a table (
+          <code>Method | Endpoint | Description</code>) or ### blocks, then click
+          Sync API Routes.
+        </p>
+        <div className="mt-4">
+          <RouteMapTable
+            routes={routesWithUrls}
+            applicationId={application.id}
+            siteBaseUrl={siteBaseUrl}
+          />
+        </div>
+      </section>
 
       {markdown_file?.sync_status === "missing_file" && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
