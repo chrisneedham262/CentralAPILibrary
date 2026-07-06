@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isLocalSyncEnabled } from "@/lib/local-sync";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -35,10 +36,14 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === "/login" || pathname === "/signup";
+  const isLocalSyncLiveRequest =
+    isLocalSyncEnabled() &&
+    /^\/api\/applications\/[^/]+\/sync-live$/.test(pathname);
   const isPublicApi =
     pathname.match(/^\/api\/applications\/[^/]+\/instructions$/) ||
     pathname.match(/^\/api\/applications\/[^/]+\/results$/) ||
-    pathname.startsWith("/api/proxy/");
+    pathname.startsWith("/api/proxy/") ||
+    isLocalSyncLiveRequest;
   const isProtectedPage =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/applications") ||

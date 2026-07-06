@@ -74,6 +74,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | `POST` | `/api/settings/search-roots` | Add a search folder |
 | `DELETE` | `/api/settings/search-roots/[id]` | Remove a search folder |
 | `DELETE` | `/api/applications/[id]` | Remove application |
+| `POST` | `/api/applications/[id]/sync-live` | Pull live data from local app into Supabase |
+
+Set `ALLOW_LOCAL_SYNC=true` in `.env.local` so local apps can trigger sync-live automatically (same as the Sync to Live Site button). Requires `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Discovering applications
 
